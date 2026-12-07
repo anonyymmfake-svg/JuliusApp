@@ -1,8 +1,10 @@
 import SwiftUI
 
 struct ContentView: View {
+    @ObservedObject var lockManager: AppLockManager
     @Environment(\.scenePhase) private var scenePhase
 
+    @State private var showSettings = false
     @State private var selectedOption: EggDoneness = EggDoneness.allOptions[1] // Standard: Wachsweich
     @State private var selectedSize: EggSize = .medium
     @State private var selectedTemp: EggStartTemp = .room
@@ -30,6 +32,19 @@ struct ContentView: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Julius APP")
             .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Image(systemName: lockManager.isLockEnabled ? "lock.fill" : "gearshape.fill")
+                    }
+                    .accessibilityLabel("Einstellungen")
+                }
+            }
+            .sheet(isPresented: $showSettings) {
+                SettingsView(lockManager: lockManager)
+            }
         }
         .onChange(of: selectedOption) { _ in
             timerManager.configure(seconds: currentDuration)
@@ -314,5 +329,5 @@ struct ContentView: View {
 }
 
 #Preview {
-    ContentView()
+    ContentView(lockManager: AppLockManager())
 }
