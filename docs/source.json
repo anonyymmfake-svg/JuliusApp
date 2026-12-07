@@ -1,0 +1,25 @@
+{
+  "name": "Julius APP Source",
+  "subtitle": "Eigene iOS-Apps von Julius",
+  "description": "Automatische AltStore Classic Updates für Julius APP.",
+  "iconURL": "https://example.com/icon.png",
+  "tintColor": "#F59E0B",
+  "apps": [
+    {
+      "name": "Julius APP",
+      "bundleIdentifier": "de.julius.app",
+      "developerName": "Julius",
+      "subtitle": "Perfekte Eieruhr & mehr",
+      "localizedDescription": "Julius APP startet als Eieruhr mit Gargraden (weich, wachsweich, fest, hart), Schritt-für-Schritt-Anleitung und Timer – und wächst per 1-Klick-Update in AltStore mit neuen Ideen mit.",
+      "iconURL": "https://example.com/icon.png",
+      "tintColor": "#F59E0B",
+      "category": "utilities",
+      "versions": [],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}

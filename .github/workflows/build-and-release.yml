@@ -1,0 +1,186 @@
+name: Build & Publish AltStore Update
+
+on:
+  push:
+    branches: [ main, master ]
+    paths-ignore:
+      - 'docs/source.json'
+      - 'README.md'
+  workflow_dispatch:
+    inputs:
+      changelog:
+        description: 'Kurze Beschreibung für AltStore (optional)'
+        required: false
+        default: 'Neues Update für Julius APP'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: macos-latest
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version & Release-Infos berechnen
+        id: meta
+        run: |
+          BASE_MM=$(grep -E 'MARKETING_VERSION:' project.yml | head -n1 | sed -E 's/.*"([0-9]+\.[0-9]+).*/\1/')
+          if [ -z "$BASE_MM" ]; then BASE_MM="1.0"; fi
+          BUILD_NUM="${GITHUB_RUN_NUMBER}"
+          APP_VERSION="${BASE_MM}.${BUILD_NUM}"
+          TAG="v${APP_VERSION}"
+          ISO_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          if [ -n "${{ github.event.inputs.changelog }}" ]; then
+            NOTES="${{ github.event.inputs.changelog }}"
+          else
+            NOTES=$(git log -1 --pretty=%s)
+          fi
+          echo "app_version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_num=${BUILD_NUM}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "iso_date=${ISO_DATE}" >> "$GITHUB_OUTPUT"
+          echo "notes=${NOTES}" >> "$GITHUB_OUTPUT"
+          echo "Baue Version ${APP_VERSION} (Build ${BUILD_NUM})"
+
+      - name: XcodeGen installieren
+        run: brew install xcodegen
+
+      - name: Xcode-Projekt aus project.yml generieren
+        run: xcodegen generate
+
+      - name: Unsigned iOS App (.app) kompilieren
+        run: |
+          xcodebuild \
+            -project JuliusApp.xcodeproj \
+            -scheme JuliusApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            MARKETING_VERSION="${{ steps.meta.outputs.app_version }}" \
+            CURRENT_PROJECT_VERSION="${{ steps.meta.outputs.build_num }}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Unsigned .ipa für AltStore Classic verpacken
+        id: pack
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/JuliusApp.app Payload/
+          zip -r JuliusApp.ipa Payload
+          IPA_SIZE=$(stat -f%z JuliusApp.ipa)
+          echo "ipa_size=${IPA_SIZE}" >> "$GITHUB_OUTPUT"
+          ls -lh JuliusApp.ipa
+
+      - name: .ipa als Workflow-Artifact sichern
+        uses: actions/upload-artifact@v4
+        with:
+          name: JuliusApp-IPA
+          path: JuliusApp.ipa
+          retention-days: 30
+
+      - name: GitHub Release erstellen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.meta.outputs.tag }}" JuliusApp.ipa \
+            --title "Julius APP ${{ steps.meta.outputs.app_version }}" \
+            --notes "${{ steps.meta.outputs.notes }}"
+
+      - name: AltStore source.json aktualisieren
+        env:
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          APP_VERSION: ${{ steps.meta.outputs.app_version }}
+          BUILD_NUM: ${{ steps.meta.outputs.build_num }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          ISO_DATE: ${{ steps.meta.outputs.iso_date }}
+          IPA_SIZE: ${{ steps.pack.outputs.ipa_size }}
+          NOTES: ${{ steps.meta.outputs.notes }}
+        run: |
+          python3 - << 'PY'
+          import json, os
+
+          repo = os.environ["REPO"]
+          branch = os.environ["BRANCH"]
+          version = os.environ["APP_VERSION"]
+          build_num = os.environ["BUILD_NUM"]
+          tag = os.environ["TAG"]
+          iso_date = os.environ["ISO_DATE"]
+          ipa_size = int(os.environ["IPA_SIZE"])
+          notes = os.environ["NOTES"]
+
+          raw_base = f"https://raw.githubusercontent.com/{repo}/{branch}/docs"
+          download_url = f"https://github.com/{repo}/releases/download/{tag}/JuliusApp.ipa"
+
+          source_path = "docs/source.json"
+          versions = []
+          if os.path.exists(source_path):
+              try:
+                  with open(source_path, "r", encoding="utf-8") as f:
+                      existing = json.load(f)
+                  for app in existing.get("apps", []):
+                      if app.get("bundleIdentifier") == "de.julius.app":
+                          versions = [
+                              v for v in app.get("versions", [])
+                              if v.get("version") != version and not v.get("downloadURL", "").startswith("https://example.com")
+                          ]
+              except Exception:
+                  versions = []
+
+          new_entry = {
+              "version": version,
+              "buildVersion": build_num,
+              "date": iso_date,
+              "localizedDescription": notes,
+              "downloadURL": download_url,
+              "size": ipa_size,
+              "minOSVersion": "16.0"
+          }
+          versions.insert(0, new_entry)
+          versions = versions[:10]
+
+          source = {
+              "name": "Julius APP Source",
+              "subtitle": "Eigene iOS-Apps von Julius",
+              "description": "Automatische AltStore Classic Updates für Julius APP.",
+              "iconURL": f"{raw_base}/icon.png",
+              "tintColor": "#F59E0B",
+              "apps": [
+                  {
+                      "name": "Julius APP",
+                      "bundleIdentifier": "de.julius.app",
+                      "developerName": "Julius",
+                      "subtitle": "Perfekte Eieruhr & mehr",
+                      "localizedDescription": "Julius APP startet als Eieruhr mit Gargraden (weich, wachsweich, fest, hart), Schritt-für-Schritt-Anleitung und Timer – und wächst per 1-Klick-Update in AltStore mit neuen Ideen mit.",
+                      "iconURL": f"{raw_base}/icon.png",
+                      "tintColor": "#F59E0B",
+                      "category": "utilities",
+                      "versions": versions,
+                      "appPermissions": {
+                          "entitlements": [],
+                          "privacy": {}
+                      }
+                  }
+              ],
+              "news": []
+          }
+
+          os.makedirs("docs", exist_ok=True)
+          with open(source_path, "w", encoding="utf-8") as f:
+              json.dump(source, f, indent=2, ensure_ascii=False)
+              f.write("\n")
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs/source.json
+          git commit -m "Update AltStore source.json to v${APP_VERSION} [skip ci]" || exit 0
+          git push
