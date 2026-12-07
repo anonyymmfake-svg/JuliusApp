@@ -2,7 +2,7 @@
   "name": "Julius APP Source",
   "subtitle": "Eigene iOS-Apps von Julius",
   "description": "Automatische AltStore Classic Updates für Julius APP.",
-  "iconURL": "https://example.com/icon.png",
+  "iconURL": "https://raw.githubusercontent.com/anonyymmfake-svg/JuliusApp/main/docs/icon.png",
   "tintColor": "#F59E0B",
   "apps": [
     {
@@ -11,10 +11,20 @@
       "developerName": "Julius",
       "subtitle": "Perfekte Eieruhr & mehr",
       "localizedDescription": "Julius APP startet als Eieruhr mit Gargraden (weich, wachsweich, fest, hart), Schritt-für-Schritt-Anleitung und Timer – und wächst per 1-Klick-Update in AltStore mit neuen Ideen mit.",
-      "iconURL": "https://example.com/icon.png",
+      "iconURL": "https://raw.githubusercontent.com/anonyymmfake-svg/JuliusApp/main/docs/icon.png",
       "tintColor": "#F59E0B",
       "category": "utilities",
-      "versions": [],
+      "versions": [
+        {
+          "version": "1.0.2",
+          "buildVersion": "2",
+          "date": "2026-12-07T13:49:43Z",
+          "localizedDescription": "Fix XML tag in Info.plist",
+          "downloadURL": "https://github.com/anonyymmfake-svg/JuliusApp/releases/download/v1.0.2/JuliusApp.ipa",
+          "size": 3671349,
+          "minOSVersion": "16.0"
+        }
+      ],
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
