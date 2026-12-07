@@ -5,6 +5,7 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var showSettings = false
+    @State private var showActiveTimer = false
     @State private var selectedOption: EggDoneness = EggDoneness.allOptions[1] // Standard: Wachsweich
     @State private var selectedSize: EggSize = .medium
     @State private var selectedTemp: EggStartTemp = .room
@@ -20,6 +21,9 @@ struct ContentView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
+                    if timerManager.isRunning || timerManager.isFinished {
+                        activeTimerResumeBanner
+                    }
                     headerBanner
                     donenessSelectorGrid
                     eggDetailAndTimerCard
@@ -45,6 +49,15 @@ struct ContentView: View {
             .sheet(isPresented: $showSettings) {
                 SettingsView(lockManager: lockManager)
             }
+            .fullScreenCover(isPresented: $showActiveTimer) {
+                ActiveTimerView(
+                    timerManager: timerManager,
+                    selectedOption: $selectedOption,
+                    selectedSize: selectedSize,
+                    selectedTemp: selectedTemp,
+                    onDismiss: { showActiveTimer = false }
+                )
+            }
         }
         .onChange(of: selectedOption) { _ in
             timerManager.configure(seconds: currentDuration)
@@ -60,6 +73,39 @@ struct ContentView: View {
                 timerManager.syncAfterForeground()
             }
         }
+    }
+
+    // MARK: - Active Timer Resume Banner
+
+    private var activeTimerResumeBanner: some View {
+        Button {
+            showActiveTimer = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: timerManager.isFinished ? "checkmark.circle.fill" : "timer")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(timerManager.isFinished ? Color.green : Color(red: 1.0, green: 0.835, blue: 0.118))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(timerManager.isFinished ? "Eier sind fertig!" : "Timer läuft (\(selectedOption.title))")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                    Text("Tippen für Vollbild-Ansicht")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.65))
+                }
+
+                Spacer()
+
+                Text(timerManager.formattedRemaining)
+                    .font(.title3.weight(.bold).monospacedDigit())
+                    .foregroundStyle(timerManager.isFinished ? Color.green : Color(red: 1.0, green: 0.835, blue: 0.118))
+            }
+            .padding(14)
+            .background(Color(red: 0.168, green: 0.168, blue: 0.172))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Header Banner
@@ -237,17 +283,18 @@ struct ContentView: View {
             HStack(spacing: 12) {
                 Button {
                     if timerManager.isRunning {
-                        timerManager.pause()
+                        showActiveTimer = true
                     } else {
                         if timerManager.isFinished {
                             timerManager.reset()
                         }
                         timerManager.start(eggTitle: selectedOption.title)
+                        showActiveTimer = true
                     }
                 } label: {
                     Label(
-                        timerManager.isRunning ? "Pause" : (timerManager.isFinished ? "Neu starten" : "Timer starten"),
-                        systemImage: timerManager.isRunning ? "pause.fill" : "play.fill"
+                        timerManager.isRunning ? "Vollbild-Timer öffnen" : (timerManager.isFinished ? "Neu starten" : "Timer starten"),
+                        systemImage: timerManager.isRunning ? "timer" : "play.fill"
                     )
                     .font(.headline)
                     .frame(maxWidth: .infinity)
